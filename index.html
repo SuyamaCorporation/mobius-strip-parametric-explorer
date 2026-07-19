@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>メビウス パラメトリック エクスプローラー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-900 text-slate-100 min-h-screen">
+<header class="p-4 border-b border-slate-700">
+  <h1 class="text-xl font-bold">メビウス パラメトリック エクスプローラー</h1>
+  <p class="text-sm text-slate-400">帯幅・ねじれ数・回転を調整して観察</p>
+</header>
+<main class="p-4 grid gap-4 md:grid-cols-4">
+  <section class="md:col-span-3 bg-slate-800 rounded p-2">
+    <canvas id="c" width="900" height="600" class="w-full bg-slate-900 rounded" aria-label="メビウス描画"></canvas>
+  </section>
+  <aside class="bg-slate-800 rounded p-4 space-y-3 text-sm">
+    <label class="block">帯幅 w: <input id="w" type="range" min="0.1" max="1" step="0.05" value="0.4" class="w-full"><span id="wv">0.4</span></label>
+    <label class="block">ねじれ数 k: <input id="k" type="range" min="1" max="7" step="1" value="1" class="w-full"><span id="kv">1</span></label>
+    <label class="block">回転X: <input id="rx" type="range" min="0" max="360" value="30" class="w-full"><span id="rxv">30</span>°</label>
+    <label class="block">回転Y: <input id="ry" type="range" min="0" max="360" value="0" class="w-full"><span id="ryv">0</span>°</label>
+    <label class="block">解像度 U: <input id="nu" type="range" min="20" max="200" value="80" class="w-full"><span id="nuv">80</span></label>
+    <label class="block">解像度 V: <input id="nv" type="range" min="4" max="30" value="10" class="w-full"><span id="nvv">10</span></label>
+    <label class="block"><input id="auto" type="checkbox" checked> 自動回転</label>
+    <button id="png" class="px-3 py-1 bg-sky-600 rounded hover:bg-sky-500">PNG保存</button>
+  </aside>
+</main>
+<script>
+const cv=document.getElementById('c'),ctx=cv.getContext('2d');
+let ay=0;
+function proj(x,y,z,rx,ry){const cx=Math.cos(rx),sx=Math.sin(rx),cy2=Math.cos(ry),sy=Math.sin(ry);
+  let y1=y*cx-z*sx,z1=y*sx+z*cx;let x2=x*cy2+z1*sy,z2=-x*sy+z1*cy2;
+  const d=4;const s=250/(d-z2);return{X:x2*s+cv.width/2,Y:-y1*s+cv.height/2,Z:z2};}
+function draw(){ctx.clearRect(0,0,cv.width,cv.height);ctx.fillStyle='#0f172a';ctx.fillRect(0,0,cv.width,cv.height);
+  const w=+document.getElementById('w').value,k=+document.getElementById('k').value;
+  const rx=+document.getElementById('rx').value*Math.PI/180,ry=(+document.getElementById('ry').value+ay)*Math.PI/180;
+  const NU=+document.getElementById('nu').value,NV=+document.getElementById('nv').value;
+  const verts=[];
+  for(let i=0;i<=NU;i++){const u=i/NU*Math.PI*2;const row=[];
+    for(let j=0;j<=NV;j++){const v=(j/NV-0.5)*w;
+      const x=(1+v*Math.cos(k*u/2))*Math.cos(u);
+      const y=(1+v*Math.cos(k*u/2))*Math.sin(u);
+      const z=v*Math.sin(k*u/2);
+      row.push(proj(x,y,z,rx,ry));}
+    verts.push(row);}
+  const quads=[];
+  for(let i=0;i<NU;i++)for(let j=0;j<NV;j++){const q=[verts[i][j],verts[i+1][j],verts[i+1][j+1],verts[i][j+1]];
+    q.z=(q[0].Z+q[1].Z+q[2].Z+q[3].Z)/4;quads.push(q);}
+  quads.sort((a,b)=>a.z-b.z);
+  for(let i=0;i<quads.length;i++){const q=quads[i];
+    ctx.beginPath();ctx.moveTo(q[0].X,q[0].Y);ctx.lineTo(q[1].X,q[1].Y);ctx.lineTo(q[2].X,q[2].Y);ctx.lineTo(q[3].X,q[3].Y);ctx.closePath();
+    const hue=(i/quads.length)*360;const light=50+q.z*15;ctx.fillStyle=`hsl(${hue},70%,${Math.min(70,Math.max(30,light))}%)`;ctx.fill();
+    ctx.strokeStyle='#0f172a';ctx.lineWidth=0.4;ctx.stroke();}}
+['w','k','rx','ry','nu','nv'].forEach(id=>document.getElementById(id).addEventListener('input',e=>{document.getElementById(id+'v').textContent=e.target.value;draw();}));
+function loop(){if(document.getElementById('auto').checked){ay=(ay+0.5)%360;draw();}requestAnimationFrame(loop);}
+document.getElementById('png').onclick=()=>{const a=document.createElement('a');a.download='mobius.png';a.href=cv.toDataURL();a.click();};
+draw();loop();
+</script>
+</body>
+</html>
